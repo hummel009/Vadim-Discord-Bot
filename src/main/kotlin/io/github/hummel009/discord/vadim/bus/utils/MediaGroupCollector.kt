@@ -1,48 +1,30 @@
 package io.github.hummel009.discord.vadim.bus.utils
 
 import org.telegram.telegrambots.meta.api.objects.Update
-import java.util.concurrent.*
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
-class MediaGroupCollector(
-	private val scheduler: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor {
-		Thread(it, "media-group-collector").apply { isDaemon = true }
-	}, private val collectingTime: Duration = 1000.milliseconds
-) {
-	private class Group {
-		val updates = mutableListOf<Update>()
-		val future = CompletableFuture<List<Update>>()
-	}
+class MediaGroupCollector {
+    private class Group {
+        val updates = mutableListOf<Update>()
+        val lastUpdate = AtomicLong(System.currentTimeMillis())
+    }
 
-	private val updatesGroups: ConcurrentHashMap<String, Group> = ConcurrentHashMap()
+    private val groups = ConcurrentHashMap<String, Group>()
 
-	fun register(key: String, update: Update): CompletableFuture<List<Update>>? {
-		val created = Group().apply { updates.add(update) }
-
-		val result = updatesGroups.compute(key) { _, existing ->
-			if (existing == null) {
-				created
-			} else {
-				existing.updates.add(update)
-				existing
-			}
-		}
-
-		if (result !== created) {
-			return null
-		}
-
-		scheduler.schedule(
-			{ finish(key) }, collectingTime.inWholeNanoseconds, TimeUnit.NANOSECONDS
-		)
-
-		return created.future
-	}
-
-	private fun finish(key: String) {
-		val group = updatesGroups.remove(key) ?: return
-		val sorted = group.updates.sortedBy { it.message?.messageId ?: Int.MAX_VALUE }
-		group.future.complete(sorted)
-	}
+    /** @return true, если это первый апдейт новой группы */
+    fun offer(key: String, update: Update): Boolean {
+        var isNew = false
+        groups.compute(key) { _, existing ->
+            if (existing == null) {
+                isNew = true
+                Group().apply { updates.add(update) }
+            } else {
+                existing.updates.add(update)
+                existing.lastUpdate.set(System.currentTimeMillis())
+                existing
+            }
+        }
+        return isNew
+    }
 }

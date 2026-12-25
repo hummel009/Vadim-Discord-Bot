@@ -17,7 +17,7 @@ data class FileWrapper(
 		val tempFolderPath = "temp"
 		val tempFilePath = "temp/${System.currentTimeMillis()}.${fileExtension ?: "tmp"}"
 
-		fileDao.createEmptyFolder(tempFolderPath)
+        java.io.File(tempFolderPath).mkdirs()
 		fileDao.createEmptyFile(tempFilePath)
 
 		return runCatching {

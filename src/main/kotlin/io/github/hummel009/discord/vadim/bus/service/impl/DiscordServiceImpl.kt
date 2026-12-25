@@ -158,59 +158,57 @@ class DiscordServiceImpl : DiscordService {
 			}
 		}
 
-		fun sendBatchFw(fws: List<FileWrapper>, captionText: String, replyId: Int?) {
-			if (fws.size == 1) {
-				sendSingleFw(fws[0], otherId, captionText, replyId)
-				return
-			}
+        fun sendBatchFw(fws: List<FileWrapper>, captionText: String, replyId: Int?) {
+            if (fws.size == 1) {
+                sendSingleFw(fws[0], otherId, captionText, replyId)
+                return
+            }
 
-			val allocated = fws.map { AllocatedFile(it, it.allocateWithPath()) }
-			try {
-				val media: List<InputMedia> = fws.mapIndexed { index, fw ->
-					val file = fileDao.getFile(allocated[index].filePath)
-					val caption = if (index == 0) captionText else null
+            val allocated = fws.map { fw ->
+                val path = fw.allocateWithPath()
+                val file = fileDao.getFile(path)
+                check(file.exists()) { "not found: ${file.absolutePath}" }
+                val bytes = file.readBytes()
+                Triple(fw, path, bytes)
+            }
 
-					val media = when (fw.fileType) {
-						FileType.PHOTO -> InputMediaPhoto(file, allocated[index].filePath).also {
-							it.hasSpoiler = fw.isSpoiler
-						}
+            try {
+                val media: List<InputMedia> = allocated.mapIndexed { index, [fw, _, bytes] ->
+                    val caption = if (index == 0) captionText else null
 
-						FileType.VIDEO -> InputMediaVideo(file, allocated[index].filePath).also {
-							it.hasSpoiler = fw.isSpoiler
-						}
+                    val media = when (fw.fileType) {
+                        FileType.PHOTO -> InputMediaPhoto(bytes.inputStream(), "file$index").also {
+                            it.hasSpoiler = fw.isSpoiler
+                        }
+                        FileType.VIDEO -> InputMediaVideo(bytes.inputStream(), "file$index").also {
+                            it.hasSpoiler = fw.isSpoiler
+                        }
+                        FileType.GIF -> InputMediaAnimation(bytes.inputStream(), "file$index").also {
+                            it.hasSpoiler = fw.isSpoiler
+                        }
+                        FileType.AUDIO -> InputMediaAudio(bytes.inputStream(), "file$index")
+                        FileType.DOC -> InputMediaDocument(bytes.inputStream(), "file$index")
+                        else -> throw IllegalArgumentException("Unsupported file type for album: ${fw.fileType}")
+                    }
 
-						FileType.GIF -> InputMediaAnimation(file, allocated[index].filePath).also {
-							it.hasSpoiler = fw.isSpoiler
-						}
+                    if (!caption.isNullOrEmpty()) {
+                        media.caption = caption
+                        media.parseMode = ParseMode.MARKDOWNV2
+                    }
+                    media
+                }
 
-						FileType.AUDIO -> InputMediaAudio(file, allocated[index].filePath)
-
-						FileType.DOC -> InputMediaDocument(file, allocated[index].filePath)
-
-						else -> throw IllegalArgumentException("Unsupported file type for album: ${fw.fileType}")
-					}
-
-					if (!caption.isNullOrEmpty()) {
-						media.caption = caption
-						media.parseMode = ParseMode.MARKDOWNV2
-					}
-
-					media
-				}
-
-				ApiHolder.telegram.execute(SendMediaGroup.builder().apply {
-					chatId(otherId)
-					media(media as InputMedia)
-					if (replyId != null) {
-						replyParameters(ReplyParameters.builder().apply {
-							messageId(replyId)
-						}.build())
-					}
-				}.build())
-			} finally {
-				allocated.forEach { it.fw.freeWithPath(it.filePath) }
-			}
-		}
+                ApiHolder.telegram.execute(SendMediaGroup.builder().apply {
+                    chatId(otherId)
+                    media.forEach { media(it) }
+                    replyId?.let {
+                        replyParameters(ReplyParameters.builder().messageId(it).build())
+                    }
+                }.build())
+            } finally {
+                allocated.forEach { [fw, path, _] -> fw.freeWithPath(path) }
+            }
+        }
 
 		val discordChannel = ApiHolder.discord.getMessageChannelById(selfId) ?: return
 
@@ -353,8 +351,4 @@ class DiscordServiceImpl : DiscordService {
 
 		return parts
 	}
-
-	private data class AllocatedFile(
-		val fw: FileWrapper, val filePath: String
-	)
 }
