@@ -32,7 +32,7 @@ data class FileWrapper(
 
 			runCatching {
 				fileDao.removeFile(tempFilePath)
-			}.onFailure {}
+			}
 		}.getOrElse {
 			throw RuntimeException("Failed to allocate file", it)
 		}
@@ -46,7 +46,7 @@ data class FileWrapper(
 
 			runCatching {
 				fileDao.removeFile(tempFilePath)
-			}.onFailure {}
+			}
 		}.getOrElse {
 			throw RuntimeException("Failed to allocate file", it)
 		}
@@ -68,9 +68,9 @@ data class FileWrapper(
 	}
 
 	override fun hashCode(): Int {
-		var result = isSpoiler.hashCode()
+		var result = isSpoiler?.hashCode() ?: 0
 		result = 31 * result + fileStream.hashCode()
-		result = 31 * result + fileExtension.hashCode()
+		result = 31 * result + (fileExtension?.hashCode() ?: 0)
 		result = 31 * result + fileType.hashCode()
 		result = 31 * result + fileDao.hashCode()
 		return result
