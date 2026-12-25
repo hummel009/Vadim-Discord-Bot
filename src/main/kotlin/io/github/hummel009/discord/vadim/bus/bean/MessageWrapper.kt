@@ -76,18 +76,23 @@ data class MessageWrapper(
 			fileWrappersSorted
 		}
 	}
+    private fun String.escapeMarkdown(): String {
+        val specialChars = "_*[]()~`>#+-=|{}.!\\"
+        val urlRegex = Regex("""https?://[^\s<>]+""")
 
-	private fun String.escapeMarkdown(): String {
-		val specialChars = "_*[]()~`>#+-=|{}.!\\"
-		return buildString(length + 16) {
-			for (c in this@escapeMarkdown) {
-				if (c in specialChars) {
-					append('\\')
-				}
-				append(c)
-			}
-		}
-	}
+        val sb = StringBuilder(length + 16)
+        fun esc(s: CharSequence, chars: String) {
+            for (c in s) { if (c in chars) sb.append('\\'); sb.append(c) }
+        }
+        var last = 0
+        for (m in urlRegex.findAll(this)) {
+            esc(substring(last, m.range.first), specialChars)
+            esc(m.value, "\\")
+            last = m.range.last + 1
+        }
+        esc(substring(last), specialChars)
+        return sb.toString()
+    }
 
 	private fun Long.encode(): String {
 		val base = SIGNATURE_ALPHABET.length
