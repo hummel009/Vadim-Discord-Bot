@@ -24,76 +24,46 @@ class TelegramServiceImpl : TelegramService {
 	override fun receive(update: Update): MessageWrapper {
 		val fileWrappers = mutableListOf<FileWrapper?>()
 
-		fun openLimitedStream(fileId: String, size: Long): InputStream? =
-			size.takeIf { it <= 9_999_999 }?.let {
-				runCatching {
-					val url = ApiHolder.telegram.execute(GetFile(fileId)).getFileUrl(config.telegramToken)
-					URI(url).toURL().openStream()
-				}.getOrNull()
-			}
+		fun makeAndPushWrapper(fileId: String, fileSize: Long, fileExtension: String?, fileType: FileType) {
+            val stream = fileSize.takeIf { it <= 9_999_999 }?.let {
+                runCatching {
+                    val url = ApiHolder.telegram.execute(GetFile(fileId)).getFileUrl(config.telegramToken)
+                    URI(url).toURL().openStream()
+                }.getOrNull()
+            }
+            val wrapper = stream?.let {
+                FileWrapper(it, fileExtension, fileType, update.message.hasMediaSpoiler)
+            }
+            fileWrappers.add(wrapper)
+        }
 
 		when {
 			update.message.photo != null -> {
 				val photo = update.message.photo.last()
-
-				val stream = openLimitedStream(photo.fileId, photo.fileSize.toLong())
-				val wrapper = stream?.let {
-					FileWrapper(it, "jpg", FileType.PHOTO, update.message.hasMediaSpoiler)
-				}
-				fileWrappers.add(wrapper)
+				makeAndPushWrapper(photo.fileId, photo.fileSize.toLong(), "jpg", FileType.PHOTO)
 			}
-
 			update.message.video != null -> {
 				val video = update.message.video
-
-				val stream = openLimitedStream(video.fileId, video.fileSize)
-				val wrapper = stream?.let {
-					FileWrapper(it, "mp4", FileType.VIDEO, update.message.hasMediaSpoiler)
-				}
-				fileWrappers.add(wrapper)
+				makeAndPushWrapper(video.fileId, video.fileSize, "mp4", FileType.VIDEO)
 			}
-
 			update.message.audio != null -> {
 				val audio = update.message.audio
-
-				val stream = openLimitedStream(audio.fileId, audio.fileSize)
-				val wrapper = stream?.let {
-					FileWrapper(it, "mp3", FileType.AUDIO, update.message.hasMediaSpoiler)
-				}
-				fileWrappers.add(wrapper)
+                makeAndPushWrapper(audio.fileId, audio.fileSize, "mp3", FileType.AUDIO)
 			}
-
 			update.message.voice != null -> {
 				val voice = update.message.voice
-
-				val stream = openLimitedStream(voice.fileId, voice.fileSize)
-				val wrapper = stream?.let {
-					FileWrapper(it, "ogg", FileType.VOICE, update.message.hasMediaSpoiler)
-				}
-				fileWrappers.add(wrapper)
+                makeAndPushWrapper(voice.fileId, voice.fileSize, "ogg", FileType.VOICE)
 			}
-
 			update.message.animation != null -> {
 				val animation = update.message.animation
-
-				val stream = openLimitedStream(animation.fileId, animation.fileSize)
-				val wrapper = stream?.let {
-					// Telegram stores gifs in mp4 format
-					FileWrapper(it, "mp4", FileType.GIF, update.message.hasMediaSpoiler)
-				}
-				fileWrappers.add(wrapper)
+                makeAndPushWrapper(animation.fileId, animation.fileSize, "mp4", FileType.GIF)
 			}
-
 			update.message.document != null -> {
 				val doc = update.message.document
-
-				val stream = openLimitedStream(doc.fileId, doc.fileSize)
-				val wrapper = stream?.let {
-					FileWrapper(it, doc.fileName.ext(), FileType.DOC, update.message.hasMediaSpoiler)
-				}
-				fileWrappers.add(wrapper)
+                makeAndPushWrapper(doc.fileId, doc.fileSize, doc.fileName.ext(), FileType.DOC)
 			}
-		}
+            else -> {}
+        }
 
 		return MessageWrapper(
 			(update.message.from.userName ?: listOfNotNull(
