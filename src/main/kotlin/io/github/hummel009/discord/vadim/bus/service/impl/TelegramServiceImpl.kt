@@ -106,7 +106,7 @@ class TelegramServiceImpl(private val scope: CoroutineScope = CoroutineScope(Dis
         val nullFiles = fileWrappers.filter { it.fileType == FileType.NULL }
 
         val text = if (m.isCaption()) m.asCaption() else m.asMessage()
-        val parts = text.split()
+        val parts = text.split(1999)
 
         parts.dropLast(1).forEachIndexed { index, part ->
             discordChannel.sendMessage(part).apply {
@@ -173,7 +173,7 @@ class TelegramServiceImpl(private val scope: CoroutineScope = CoroutineScope(Dis
 		return if (i != -1 && i < length - 1) substring(i + 1) else null
 	}
 
-	private fun String.split(): List<String> {
+	private fun String.split(threshold: Int): List<String> {
 		fun findSplitIndex(text: String, maxLength: Int): Int {
 			val textToCheck = text.take(maxLength)
 
@@ -201,15 +201,15 @@ class TelegramServiceImpl(private val scope: CoroutineScope = CoroutineScope(Dis
 			return maxLength
 		}
 
-		if (length <= 1999) {
+		if (length <= threshold) {
 			return listOf(this)
 		}
 
 		val parts = mutableListOf<String>()
 		var remaining = this
 
-		while (remaining.length > 1999) {
-			val splitIndex = findSplitIndex(remaining, 1999)
+		while (remaining.length > threshold) {
+			val splitIndex = findSplitIndex(remaining, threshold)
 			parts.add(remaining.take(splitIndex))
 			remaining = remaining.substring(splitIndex).trimStart()
 		}
