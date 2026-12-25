@@ -55,8 +55,9 @@ object BusHandler : EventListener, LongPollingSingleThreadUpdateConsumer {
 
 			val guildData = dataService.loadGuildData(discordChannel.guild)
 
-			val messageWrapper = telegramService.receive(update)
-			telegramService.send(messageWrapper, telegramChatId, discordChannelId, guildData)
+			telegramService.receive(update)?.let { mWrapper ->
+                telegramService.send(mWrapper, telegramChatId, discordChannelId, guildData)
+            }
 		}
 	}
 }
