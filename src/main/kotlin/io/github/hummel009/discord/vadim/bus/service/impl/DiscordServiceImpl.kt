@@ -218,7 +218,7 @@ class DiscordServiceImpl : DiscordService {
 		val validFiles = fileWrappers.filter { it.fileType != FileType.NULL }
 		val nullFiles = fileWrappers.filter { it.fileType == FileType.NULL }
 
-		val text = if (m.isCaption()) m.asCaption() else m.asMessage()
+		val text = if (m.isCaption()) m.asCaption() else m.asMessage(true)
 		var replyConsumed = false
 
 		if (validFiles.isEmpty()) {
@@ -227,9 +227,11 @@ class DiscordServiceImpl : DiscordService {
 				chatId(otherId)
 				text(text)
 				parseMode(ParseMode.MARKDOWNV2)
-				replyParameters(ReplyParameters.builder().apply {
-					messageId(replyId)
-				}.build())
+                if (replyId != null) {
+                    replyParameters(ReplyParameters.builder().apply {
+                        messageId(replyId)
+                    }.build())
+                }
 			}.build())
 		} else {
 			val overflowParts = mutableListOf<String>()

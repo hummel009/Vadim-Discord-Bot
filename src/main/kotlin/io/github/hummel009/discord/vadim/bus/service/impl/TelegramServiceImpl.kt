@@ -25,55 +25,63 @@ class TelegramServiceImpl : TelegramService {
 	private val fileDao: FileDao = DaoFactory.fileDao
 	private val collector: MediaGroupCollector = MediaGroupCollector()
 
+    sealed class MaybeFileWrapper {
+        data class Success(val wrapper: FileWrapper) : MaybeFileWrapper()
+        object NoFile       : MaybeFileWrapper()
+        object FileLimit    : MaybeFileWrapper()
+    }
+
+    private fun FileWrapper.wrap() = MaybeFileWrapper.Success(this)
+
 	override fun receive(update: Update): MessageWrapper? {
 		fun openLimitedStream(fileId: String, size: Long): InputStream? =
-			size.takeIf { it <= 19_999_999 }?.let {
+			size.takeIf { it <= 20_971_519 }?.let {
 				runCatching {
 					val url = ApiHolder.telegram.execute(GetFile(fileId)).getFileUrl(config.telegramToken)
 					URI(url).toURL().openStream()
 				}.getOrNull()
 			}
 
-		fun Message.wrapFile(): FileWrapper? {
+		fun Message.wrapFile(): MaybeFileWrapper {
 			return when {
 				this.photo != null -> openLimitedStream(
 					this.photo.last().fileId, this.photo.last().fileSize.toLong()
 				)?.let {
-					FileWrapper(it, "jpg", FileType.PHOTO, this.hasMediaSpoiler)
-				}
+					FileWrapper(it, "jpg", FileType.PHOTO, this.hasMediaSpoiler).wrap()
+				} ?: MaybeFileWrapper.FileLimit
 
 				this.video != null -> openLimitedStream(
 					this.video.fileId, this.video.fileSize
 				)?.let {
-					FileWrapper(it, "mp4", FileType.VIDEO, this.hasMediaSpoiler)
-				}
+					FileWrapper(it, "mp4", FileType.VIDEO, this.hasMediaSpoiler).wrap()
+				} ?: MaybeFileWrapper.FileLimit
 
 				this.audio != null -> openLimitedStream(
 					this.audio.fileId, this.audio.fileSize
 				)?.let {
-					FileWrapper(it, "mp3", FileType.AUDIO, this.hasMediaSpoiler)
-				}
+					FileWrapper(it, "mp3", FileType.AUDIO, this.hasMediaSpoiler).wrap()
+				} ?: MaybeFileWrapper.FileLimit
 
 				this.voice != null -> openLimitedStream(
 					this.voice.fileId, this.voice.fileSize
 				)?.let {
-					FileWrapper(it, "ogg", FileType.VOICE, this.hasMediaSpoiler)
-				}
+					FileWrapper(it, "ogg", FileType.VOICE, this.hasMediaSpoiler).wrap()
+				} ?: MaybeFileWrapper.FileLimit
 
 				this.animation != null -> openLimitedStream(
 					this.animation.fileId, this.animation.fileSize
 				)?.let {
 					// Telegram stores gifs in mp4 format
-					FileWrapper(it, "mp4", FileType.GIF, this.hasMediaSpoiler)
-				}
+					FileWrapper(it, "mp4", FileType.GIF, this.hasMediaSpoiler).wrap()
+				} ?: MaybeFileWrapper.FileLimit
 
 				this.document != null -> openLimitedStream(
 					this.document.fileId, this.document.fileSize
 				)?.let {
-					FileWrapper(it, this.document.fileName.ext(), FileType.DOC, this.hasMediaSpoiler)
-				}
+					FileWrapper(it, this.document.fileName.ext(), FileType.DOC, this.hasMediaSpoiler).wrap()
+				} ?: MaybeFileWrapper.FileLimit
 
-				else -> null
+				else -> MaybeFileWrapper.NoFile
 			}
 		}
 
@@ -88,7 +96,12 @@ class TelegramServiceImpl : TelegramService {
 		)
 
 		val message = update.message ?: return null
-		val mediaGroupId = message.mediaGroupId ?: return message.wrap(listOf(message.wrapFile()))
+		val mediaGroupId = message.mediaGroupId
+            ?: return message.wrap(when (val result = message.wrapFile()) {
+                is MaybeFileWrapper.Success -> listOf(result.wrapper)
+                is MaybeFileWrapper.FileLimit -> listOf(null)
+                is MaybeFileWrapper.NoFile -> listOf()
+            })
 
 		return try {
 			val key = "${message.chatId}:$mediaGroupId"
@@ -96,7 +109,13 @@ class TelegramServiceImpl : TelegramService {
 			val updates = future.get(2, TimeUnit.SECONDS)
 			val sorted = updates.sortedBy { it.message?.messageId ?: Int.MAX_VALUE }
 			val message = sorted.firstOrNull()?.message ?: return null
-			message.wrap(sorted.map { it.message.wrapFile() })
+			message.wrap(sorted.map {
+                when (val result = it.message.wrapFile()) {
+                    is MaybeFileWrapper.Success -> result.wrapper
+                    is MaybeFileWrapper.FileLimit -> null
+                    is MaybeFileWrapper.NoFile -> throw Exception("Impossible")
+                }
+            })
 		} catch (_: Exception) {
 			null
 		}
