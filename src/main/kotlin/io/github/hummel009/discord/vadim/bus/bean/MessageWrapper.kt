@@ -31,11 +31,9 @@ data class MessageWrapper(
 		if ("\n" in textRaw || replyQuote !== null && textRaw.length > 128) "\n\n" else " "
 	}
 
-	private val text: String = with(textRaw) {
-		escapeMarkdown()
-	}
+	private val text: String = textRaw
 
-	private val postText: String = run {
+    private val postText: String = run {
 		if ("\n" in textRaw || replyQuote !== null && textRaw.length > 128) "\n\n" else "\n"
 	}
 
@@ -45,7 +43,8 @@ data class MessageWrapper(
 
 	fun isCaption(): Boolean = replyQuote == null && text.isBlank()
 
-	fun asMessage(): String = "`#$author`${replyQuote ?: ""}:$preText$text$postText||$signature||"
+	fun asMessage(toEscape: Boolean = false): String =
+        "`#$author`${replyQuote ?: ""}:$preText${if (toEscape) text.escapeMarkdown() else text}$postText||$signature||"
 
 	fun asCaption(): String = "`#$author` ||$signature||"
 
@@ -78,10 +77,29 @@ data class MessageWrapper(
 		}
 	}
 
-	private fun String.escapeMarkdown(): String {
-		val specialChars = "_*[]()~`>#+-=|{}.!"
-		return map { if (it in specialChars) "\\$it" else it }.joinToString("")
-	}
+    private fun String.escapeMarkdown(): String {
+        val special = "_*[]()~`>#+-=|{}.!\\"
+        return buildString(length + 16) {
+            for (ch in this@escapeMarkdown) {
+                if (ch in special) append('\\')
+                append(ch)
+            }
+        }
+    }
+
+    private fun String.unescapeMarkdown(): String = buildString(length) {
+        var esc = false
+        for (ch in this@unescapeMarkdown) {
+            when {
+                esc -> { append(ch); esc = false }
+                ch == '\\' -> esc = true
+                else -> append(ch)
+            }
+        }
+        if (esc) append('\\')
+    }
+
+    //private fun String.normalizeMarkdown(): String = unescapeMarkdown().escapeMarkdown()
 
 	private fun Long.encode(): String {
 		val base = SIGNATURE_ALPHABET.length

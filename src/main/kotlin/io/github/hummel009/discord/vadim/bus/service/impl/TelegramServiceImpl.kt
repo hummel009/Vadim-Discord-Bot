@@ -105,7 +105,7 @@ class TelegramServiceImpl(private val scope: CoroutineScope = CoroutineScope(Dis
         val validFiles = fileWrappers.filter { it.fileType != FileType.NULL }
         val nullFiles = fileWrappers.filter { it.fileType == FileType.NULL }
 
-        val text = if (m.isCaption()) m.asCaption() else m.asMessage()
+        val text = if (m.isCaption()) m.asCaption() else m.asMessage(true)
         val parts = text.split(1999)
 
         parts.dropLast(1).forEachIndexed { index, part ->
