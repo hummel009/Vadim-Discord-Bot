@@ -1,49 +1,48 @@
 package io.github.hummel009.discord.vadim.bus.utils
 
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import org.telegram.telegrambots.meta.api.objects.Update
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.*
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.microseconds
+import kotlin.time.Duration.Companion.milliseconds
 
 class MediaGroupCollector(
-    private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO),
-    private val collectingTime: Duration = 1000.microseconds
+	private val scheduler: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor {
+		Thread(it, "media-group-collector").apply { isDaemon = true }
+	}, private val collectingTime: Duration = 1000.milliseconds
 ) {
-    private class Group {
-        val updates = mutableListOf<Update>()
-        val future = CompletableFuture<List<Update>>()
-    }
+	private class Group {
+		val updates = mutableListOf<Update>()
+		val future = CompletableFuture<List<Update>>()
+	}
 
-    private val updatesGroups = ConcurrentHashMap<String, Group>()
+	private val updatesGroups: ConcurrentHashMap<String, Group> = ConcurrentHashMap()
 
-    /**
-     * Регистрирует апдейт в его media-группе.
-     * @return future, который завершится полным списком апдейтов, ЕСЛИ этот вызов
-     *         создал группу (т.е. пришёл первым). Иначе null — апдейт добавлен к
-     *         уже собирающейся группе, обрабатывать его отдельно не нужно.
-     */
-    fun register(key: String, update: Update): CompletableFuture<List<Update>>? {
-        synchronized(updatesGroups) {
-            if (updatesGroups[key] != null) {
-                updatesGroups[key]?.updates?.add(update)
-                return null
-            } else {
-                updatesGroups[key] = Group().apply { updates.add(update) }
+	fun register(key: String, update: Update): CompletableFuture<List<Update>>? {
+		val created = Group().apply { updates.add(update) }
 
-                scope.launch {
-                    delay(collectingTime)
-                    val completed = synchronized(updatesGroups) { updatesGroups.remove(key) } ?: return@launch
-                    val sorted = completed.updates.sortedBy { it.message?.messageId ?: Int.MAX_VALUE }
-                    completed.future.complete(sorted)
-                }
+		val result = updatesGroups.compute(key) { _, existing ->
+			if (existing == null) {
+				created
+			} else {
+				existing.updates.add(update)
+				existing
+			}
+		}
 
-                return updatesGroups[key]?.future
-            }
-        }
-    }
+		if (result !== created) {
+			return null
+		}
+
+		scheduler.schedule(
+			{ finish(key) }, collectingTime.inWholeNanoseconds, TimeUnit.NANOSECONDS
+		)
+
+		return created.future
+	}
+
+	private fun finish(key: String) {
+		val group = updatesGroups.remove(key) ?: return
+		val sorted = group.updates.sortedBy { it.message?.messageId ?: Int.MAX_VALUE }
+		group.future.complete(sorted)
+	}
 }

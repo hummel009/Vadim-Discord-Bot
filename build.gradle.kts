@@ -17,7 +17,6 @@ dependencies {
 	implementation("org.telegram:telegrambots-longpolling:latest.release")
 	implementation("org.telegram:telegrambots-client:latest.release")
 	implementation("org.sejda.imageio:webp-imageio:latest.release")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
 }
 
 java {
