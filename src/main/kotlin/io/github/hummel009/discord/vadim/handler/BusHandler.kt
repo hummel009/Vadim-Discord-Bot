@@ -9,10 +9,10 @@ import io.github.hummel009.discord.vadim.utils.getMessageChannelById
 import net.dv8tion.jda.api.events.GenericEvent
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent
 import net.dv8tion.jda.api.hooks.EventListener
-import org.telegram.telegrambots.longpolling.util.LongPollingSingleThreadUpdateConsumer
+import org.telegram.telegrambots.longpolling.util.DefaultLongPollingUpdateConsumer
 import org.telegram.telegrambots.meta.api.objects.Update
 
-object BusHandler : EventListener, LongPollingSingleThreadUpdateConsumer {
+object BusHandler : EventListener, DefaultLongPollingUpdateConsumer() {
 	private val dataService: DataService = ServiceFactory.dataService
 
 	private val discordService: DiscordService = ServiceFactory.discordService
@@ -55,8 +55,9 @@ object BusHandler : EventListener, LongPollingSingleThreadUpdateConsumer {
 
 			val guildData = dataService.loadGuildData(discordChannel.guild)
 
-			val messageWrapper = telegramService.receive(update)
-			telegramService.send(messageWrapper, telegramChatId, discordChannelId, guildData)
+			telegramService.receive(update)?.let {
+				telegramService.send(it, telegramChatId, discordChannelId, guildData)
+			}
 		}
 	}
 }

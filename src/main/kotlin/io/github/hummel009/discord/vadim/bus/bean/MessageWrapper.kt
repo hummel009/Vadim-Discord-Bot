@@ -7,7 +7,7 @@ data class MessageWrapper(
 	private val textRaw: String,
 	private val referenceRaw: String?,
 	private val signatureRaw: String,
-	private val fileWrappersRaw: List<FileWrapper?>,
+	private val fileWrappersRaw: List<FileWrapper>,
 ) {
 	companion object {
 		private const val SIGNATURE_START: String = "औ"
@@ -31,9 +31,7 @@ data class MessageWrapper(
 		if ("\n" in textRaw || replyQuote !== null && textRaw.length > 128) "\n\n" else " "
 	}
 
-	private val text: String = with(textRaw) {
-		escapeMarkdown()
-	}
+	private val text: String = textRaw
 
 	private val postText: String = run {
 		if ("\n" in textRaw || replyQuote !== null && textRaw.length > 128) "\n\n" else "\n"
@@ -45,7 +43,8 @@ data class MessageWrapper(
 
 	fun isCaption(): Boolean = replyQuote == null && text.isBlank()
 
-	fun asMessage(): String = "`#$author`${replyQuote ?: ""}:$preText$text$postText||$signature||"
+	fun asMessage(): String =
+		"`#$author`${replyQuote ?: ""}:$preText${text.escapeMarkdown()}$postText||$signature||"
 
 	fun asCaption(): String = "`#$author` ||$signature||"
 
@@ -54,7 +53,7 @@ data class MessageWrapper(
 	}?.substringAfter(SIGNATURE_START)?.decode()
 
 	fun getFileWrappers(): List<FileWrapper> = run {
-		val fileWrappersSorted = fileWrappersRaw.filterNotNull().sortedBy {
+		val fileWrappersSorted = fileWrappersRaw.sortedBy {
 			when (it.fileType) {
 				FileType.PHOTO -> 0
 				FileType.VIDEO -> 1
@@ -62,25 +61,47 @@ data class MessageWrapper(
 				FileType.DOC -> 3
 				FileType.AUDIO -> 4
 				FileType.VOICE -> 5
-				FileType.NULL -> throw Exception("Null must not appear here")
+				FileType.SKIPPED -> 6
 			}
-		}
+		}.toMutableList()
 
-		val hasNulls = fileWrappersRaw.any { it == null }
+		val hasSkippedFileWrappers = fileWrappersRaw.any { it.fileType == FileType.SKIPPED }
 
-		if (hasNulls) {
-			val theOneNullWrapper = FileWrapper(
-				ByteArray(0).inputStream(), null, FileType.NULL, false
+		if (hasSkippedFileWrappers) {
+			val theOneSkippedFileWrapper = FileWrapper(
+				ByteArray(0).inputStream(), null, FileType.SKIPPED, false
 			)
-			fileWrappersSorted + listOf(theOneNullWrapper)
+			fileWrappersSorted.removeIf { it.fileType == FileType.SKIPPED }
+			fileWrappersSorted.add(theOneSkippedFileWrapper)
+			fileWrappersSorted
 		} else {
 			fileWrappersSorted
 		}
 	}
 
 	private fun String.escapeMarkdown(): String {
-		val specialChars = "_*[]()~`>#+-=|{}.!"
-		return map { if (it in specialChars) "\\$it" else it }.joinToString("")
+		fun esc(self: CharSequence, dest: StringBuilder, chars: String) {
+			for (c in self) {
+				if (c in chars) {
+					dest.append('\\')
+				}
+				dest.append(c)
+			}
+		}
+
+		val specialChars = "_*[]()~`>#+-=|{}.!\\"
+		val urlRegex = Regex("""https?://[^\s<>]+""")
+
+		val sb = StringBuilder(length + 16)
+
+		var last = 0
+		for (m in urlRegex.findAll(this)) {
+			esc(substring(last, m.range.first), sb, specialChars)
+			esc(m.value, sb, "\\")
+			last = m.range.last + 1
+		}
+		esc(substring(last), sb, specialChars)
+		return "$sb"
 	}
 
 	private fun Long.encode(): String {

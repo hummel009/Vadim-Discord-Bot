@@ -5,6 +5,6 @@ import io.github.hummel009.discord.vadim.bus.bean.MessageWrapper
 import org.telegram.telegrambots.meta.api.objects.Update
 
 interface TelegramService {
-	fun receive(update: Update): MessageWrapper
-	fun send(m: MessageWrapper, selfId: Long, otherId: Long, guildData: GuildData)
+	fun receive(update: Update): MessageWrapper?
+	fun send(m: MessageWrapper, selfId: Long, destId: Long, guildData: GuildData)
 }
