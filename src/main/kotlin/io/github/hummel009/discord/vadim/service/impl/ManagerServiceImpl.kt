@@ -196,7 +196,7 @@ class ManagerServiceImpl : ManagerService {
 
 			val embed = run(fun(): MessageEmbed {
 				val arguments = event.getOption("arguments")?.asString?.split(" ") ?: emptyList()
-				if (arguments.size !in 0..1) {
+				if (arguments.size !in 0..2) {
 					return I18n.of("msg_error_arg", guildData).asError(event.member)
 				}
 
